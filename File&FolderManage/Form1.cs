@@ -1,933 +1,603 @@
+using System;
+using System.Collections.Generic;
+using System.ComponentModel;
+using System.Diagnostics;
+using System.Drawing;
+using System.IO;
+using System.Linq;
+using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows.Forms;
+
 namespace File_FolderManage
 {
-    partial class lblQuickTitle
+    public partial class lblQuickTitle : Form
     {
-        /// <summary>
-        ///  Required designer variable.
-        /// </summary>
-        private System.ComponentModel.IContainer components = null;
+        private string currentPath = string.Empty;
+        private CancellationTokenSource? cts;
 
-        /// <summary>
-        ///  Clean up any resources being used.
-        /// </summary>
-        /// <param name="disposing">true if managed resources should be disposed; otherwise, false.</param>
-        protected override void Dispose(bool disposing)
+        // أدوات المزامنة والـ BackgroundWorker
+        private static readonly Mutex fileMutex = new Mutex();
+        private readonly BackgroundWorker driveWorker = new BackgroundWorker();
+
+        public lblQuickTitle()
         {
-            if (disposing && (components != null))
+            InitializeComponent();
+            driveWorker.WorkerReportsProgress = true;
+            driveWorker.DoWork += DriveWorker_DoWork;
+            driveWorker.ProgressChanged += DriveWorker_ProgressChanged;
+            driveWorker.RunWorkerCompleted += DriveWorker_RunWorkerCompleted;
+        }
+
+        // =========================================================
+        // 1. إيفنتات الواجهة والتنقل (مربوطة من الـ Designer)
+        // =========================================================
+        private async void lblQuickTitle_Load(object? sender, EventArgs e)
+        {
+            lvFiles.Dock = DockStyle.Fill;
+            Log("Application started.", Color.FromArgb(30, 90, 180));
+            await LoadDirectoryAsync(Environment.GetFolderPath(Environment.SpecialFolder.Desktop));
+        }
+
+        private async void btnCreateFile_Click(object? sender, EventArgs e) => await CreateFileAsync();
+        private async void btnCreateFolder_Click(object? sender, EventArgs e) => await CreateFolderAsync();
+        private void btnOpen_Click(object? sender, EventArgs e) => OpenSelectedItem();
+        private async void btnDelete_Click(object? sender, EventArgs e) => await DeleteSelectedAsync();
+        private async void btnCopyMove_Click(object? sender, EventArgs e) => await CopyOrMoveSelectedAsync();
+        private async void btnWriteFile_Click(object? sender, EventArgs e) => await WriteToFileAsync();
+        private async void btnReadFile_Click(object? sender, EventArgs e) => await ReadFromFileAsync();
+        private async void btnSearchOp_Click(object? sender, EventArgs e) => await StartSearchAsync();
+        private async void btnSearch_Click(object? sender, EventArgs e) => await StartSearchAsync();
+        private void btnDriveInfo_Click(object? sender, EventArgs e) => StartDriveInfoWorker();
+
+        private async void txtSearch_KeyDown(object? sender, KeyEventArgs e)
+        {
+            if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; await StartSearchAsync(); }
+        }
+
+        private async void textBox1_KeyDown(object? sender, KeyEventArgs e)
+        {
+            if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; await LoadDirectoryAsync(textBox1.Text.Trim()); }
+        }
+
+        private async void btnBrowse_Click(object? sender, EventArgs e)
+        {
+            using var dialog = new FolderBrowserDialog();
+            if (dialog.ShowDialog() == DialogResult.OK) await LoadDirectoryAsync(dialog.SelectedPath);
+        }
+
+        private async void lvQuickAccess_SelectedIndexChanged(object? sender, EventArgs e)
+        {
+            if (lvQuickAccess.SelectedItems.Count == 0) return;
+            string targetPath = lvQuickAccess.SelectedItems[0].Text switch
             {
-                components.Dispose();
-            }
-            base.Dispose(disposing);
+                "This PC" => "This PC",
+                "Desktop" => Environment.GetFolderPath(Environment.SpecialFolder.Desktop),
+                "Documents" => Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
+                "Pictures" => Environment.GetFolderPath(Environment.SpecialFolder.MyPictures),
+                "Music" => Environment.GetFolderPath(Environment.SpecialFolder.MyMusic),
+                "Video" => Environment.GetFolderPath(Environment.SpecialFolder.MyVideos),
+                "Local Disk (C:)" => @"C:\",
+                _ => currentPath
+            };
+            await LoadDirectoryAsync(targetPath);
         }
 
-        #region Windows Form Designer generated code
-
-        /// <summary>
-        ///  Required method for Designer support - do not modify
-        ///  the contents of this method with the code editor.
-        /// </summary>
-        private void InitializeComponent()
+        private async void lvFiles_DoubleClick(object? sender, EventArgs e)
         {
-            components = new System.ComponentModel.Container();
-            Label lblBadge;
-            ListViewItem listViewItem1 = new ListViewItem(new string[] { "This PC" }, 0, Color.Empty, Color.Empty, new Font("Calibri", 13.8F, FontStyle.Bold));
-            ListViewItem listViewItem2 = new ListViewItem(new string[] { "Desktop" }, 1, Color.Empty, Color.Empty, new Font("Calibri", 13.8F, FontStyle.Bold));
-            ListViewItem listViewItem3 = new ListViewItem(new string[] { "Documents" }, 2, Color.Empty, Color.Empty, new Font("Calibri", 13.8F, FontStyle.Bold));
-            ListViewItem listViewItem4 = new ListViewItem(new string[] { "Pictures" }, 3, Color.Empty, Color.Empty, new Font("Calibri", 13.8F, FontStyle.Bold));
-            ListViewItem listViewItem5 = new ListViewItem(new string[] { "Music" }, 4, Color.Empty, Color.Empty, new Font("Calibri", 13.8F, FontStyle.Bold));
-            ListViewItem listViewItem6 = new ListViewItem(new string[] { "Video" }, 5, Color.Empty, Color.Empty, new Font("Calibri", 13.8F, FontStyle.Bold));
-            ListViewItem listViewItem7 = new ListViewItem(new string[] { "Local Disk (C:)" }, 6, Color.Empty, Color.Empty, new Font("Calibri", 13.8F, FontStyle.Bold));
-            System.ComponentModel.ComponentResourceManager resources = new System.ComponentModel.ComponentResourceManager(typeof(lblQuickTitle));
-            pnlHeader = new Panel();
-            lblSubtitle = new Label();
-            lblTitle = new Label();
-            picLogo = new PictureBox();
-            pnlQuickAccess = new Panel();
-            lvQuickAccess = new ListView();
-            imgListQuick = new ImageList(components);
-            lblQuickAccessTitle = new Label();
-            pnlCenter = new Panel();
-            lvFiles = new ListView();
-            columnHeader1 = new ColumnHeader();
-            columnHeader2 = new ColumnHeader();
-            columnHeader3 = new ColumnHeader();
-            columnHeader4 = new ColumnHeader();
-            lblPath = new Label();
-            textBox1 = new TextBox();
-            btnBrowse = new Button();
-            txtSearch = new TextBox();
-            btnSearch = new Button();
-            pnlOperations = new Panel();
-            btnDriveInfo = new Button();
-            imgListButtons = new ImageList(components);
-            btnSearchOp = new Button();
-            btnOpen = new Button();
-            btnCopyMove = new Button();
-            btnWriteFile = new Button();
-            btnReadFile = new Button();
-            btnDelete = new Button();
-            btnCreateFolder = new Button();
-            btnCreateFile = new Button();
-            lblOperations = new Label();
-            pnlCurrentOp = new Panel();
-            lblThreadInfo = new Label();
-            lblPercent = new Label();
-            pbOperation = new ProgressBar();
-            lblCurrentTask = new Label();
-            lblCurrentOpTitle = new Label();
-            pnlFileDetails = new Panel();
-            lblDetailMod = new Label();
-            label2 = new Label();
-            lblDetailCreated = new Label();
-            label7 = new Label();
-            lblDetailAttr = new Label();
-            label6 = new Label();
-            lblDetailSize = new Label();
-            Label4 = new Label();
-            lblDetailExt = new Label();
-            label5 = new Label();
-            lblDetailPath = new Label();
-            label3 = new Label();
-            lblDetailName = new Label();
-            label1 = new Label();
-            pictureBox1 = new PictureBox();
-            lblFileDetailsHeader = new Label();
-            pnlOperationsLog = new Panel();
-            rtbLog = new RichTextBox();
-            label8 = new Label();
-            lblBadge = new Label();
-            pnlHeader.SuspendLayout();
-            ((System.ComponentModel.ISupportInitialize)picLogo).BeginInit();
-            pnlQuickAccess.SuspendLayout();
-            pnlCenter.SuspendLayout();
-            pnlOperations.SuspendLayout();
-            pnlCurrentOp.SuspendLayout();
-            pnlFileDetails.SuspendLayout();
-            ((System.ComponentModel.ISupportInitialize)pictureBox1).BeginInit();
-            pnlOperationsLog.SuspendLayout();
-            SuspendLayout();
-            // 
-            // lblBadge
-            // 
-            lblBadge.BackColor = Color.White;
-            lblBadge.Font = new Font("Calibri", 10.2F, FontStyle.Regular, GraphicsUnit.Point, 0);
-            lblBadge.ForeColor = Color.FromArgb(30, 90, 180);
-            lblBadge.Location = new Point(797, 12);
-            lblBadge.Name = "lblBadge";
-            lblBadge.Padding = new Padding(8, 4, 8, 4);
-            lblBadge.Size = new Size(248, 37);
-            lblBadge.TabIndex = 8;
-            lblBadge.Text = "Fast • Responsive • Reliable";
-            lblBadge.TextAlign = ContentAlignment.MiddleCenter;
-            lblBadge.Click += lblBadge_Click;
-            // 
-            // pnlHeader
-            // 
-            pnlHeader.BackColor = Color.FromArgb(30, 90, 180);
-            pnlHeader.Controls.Add(lblBadge);
-            pnlHeader.Controls.Add(lblSubtitle);
-            pnlHeader.Controls.Add(lblTitle);
-            pnlHeader.Controls.Add(picLogo);
-            pnlHeader.Dock = DockStyle.Top;
-            pnlHeader.Location = new Point(0, 0);
-            pnlHeader.Name = "pnlHeader";
-            pnlHeader.Size = new Size(1082, 65);
-            pnlHeader.TabIndex = 4;
-            // 
-            // lblSubtitle
-            // 
-            lblSubtitle.AutoSize = true;
-            lblSubtitle.BackColor = Color.Transparent;
-            lblSubtitle.Font = new Font("Segoe UI Semibold", 9F, FontStyle.Bold | FontStyle.Italic, GraphicsUnit.Point, 0);
-            lblSubtitle.ForeColor = Color.LightCyan;
-            lblSubtitle.Location = new Point(186, 41);
-            lblSubtitle.Name = "lblSubtitle";
-            lblSubtitle.Size = new Size(196, 20);
-            lblSubtitle.TabIndex = 7;
-            lblSubtitle.Text = "Powered by Multithreading";
-            // 
-            // lblTitle
-            // 
-            lblTitle.AutoSize = true;
-            lblTitle.BackColor = Color.Transparent;
-            lblTitle.Font = new Font("Segoe UI", 16.2F, FontStyle.Bold | FontStyle.Italic, GraphicsUnit.Point, 0);
-            lblTitle.ForeColor = Color.White;
-            lblTitle.Location = new Point(72, 0);
-            lblTitle.Name = "lblTitle";
-            lblTitle.Size = new Size(312, 38);
-            lblTitle.TabIndex = 8;
-            lblTitle.Text = "File && Folder Manager";
-            lblTitle.Click += label1_Click;
-            // 
-            // picLogo
-            // 
-            picLogo.BackColor = Color.Transparent;
-            picLogo.Image = Properties.Resources.R;
-            picLogo.Location = new Point(12, 12);
-            picLogo.Name = "picLogo";
-            picLogo.Size = new Size(45, 45);
-            picLogo.SizeMode = PictureBoxSizeMode.Zoom;
-            picLogo.TabIndex = 5;
-            picLogo.TabStop = false;
-            picLogo.Click += picLogo_Click;
-            // 
-            // pnlQuickAccess
-            // 
-            pnlQuickAccess.BackColor = Color.White;
-            pnlQuickAccess.BorderStyle = BorderStyle.FixedSingle;
-            pnlQuickAccess.Controls.Add(lvQuickAccess);
-            pnlQuickAccess.Controls.Add(lblQuickAccessTitle);
-            pnlQuickAccess.Location = new Point(12, 78);
-            pnlQuickAccess.Name = "pnlQuickAccess";
-            pnlQuickAccess.Size = new Size(190, 240);
-            pnlQuickAccess.TabIndex = 5;
-            pnlQuickAccess.Paint += pnlQuickAccess_Paint;
-            // 
-            // lvQuickAccess
-            // 
-            lvQuickAccess.Alignment = ListViewAlignment.Left;
-            lvQuickAccess.BackColor = Color.White;
-            lvQuickAccess.BorderStyle = BorderStyle.None;
-            lvQuickAccess.Dock = DockStyle.Fill;
-            lvQuickAccess.FullRowSelect = true;
-            lvQuickAccess.HeaderStyle = ColumnHeaderStyle.None;
-            lvQuickAccess.Items.AddRange(new ListViewItem[] { listViewItem1, listViewItem2, listViewItem3, listViewItem4, listViewItem5, listViewItem6, listViewItem7 });
-            lvQuickAccess.Location = new Point(0, 28);
-            lvQuickAccess.Name = "lvQuickAccess";
-            lvQuickAccess.Size = new Size(188, 210);
-            lvQuickAccess.SmallImageList = imgListQuick;
-            lvQuickAccess.TabIndex = 1;
-            lvQuickAccess.UseCompatibleStateImageBehavior = false;
-            lvQuickAccess.View = View.SmallIcon;
-            lvQuickAccess.SelectedIndexChanged += lvQuickAccess_SelectedIndexChanged;
-            // 
-            // imgListQuick
-            // 
-            imgListQuick.ColorDepth = ColorDepth.Depth32Bit;
-            imgListQuick.ImageStream = (ImageListStreamer)resources.GetObject("imgListQuick.ImageStream");
-            imgListQuick.TransparentColor = Color.Transparent;
-            imgListQuick.Images.SetKeyName(0, "This PC.png");
-            imgListQuick.Images.SetKeyName(1, "Desktop.png");
-            imgListQuick.Images.SetKeyName(2, "Documents.png");
-            imgListQuick.Images.SetKeyName(3, "Pictures.png");
-            imgListQuick.Images.SetKeyName(4, "Music.png");
-            imgListQuick.Images.SetKeyName(5, "Videos.png");
-            imgListQuick.Images.SetKeyName(6, "Local Disk (C).png");
-            // 
-            // lblQuickAccessTitle
-            // 
-            lblQuickAccessTitle.BackColor = Color.FromArgb(30, 90, 180);
-            lblQuickAccessTitle.Dock = DockStyle.Top;
-            lblQuickAccessTitle.Font = new Font("Segoe UI", 10.2F, FontStyle.Bold, GraphicsUnit.Point, 0);
-            lblQuickAccessTitle.ForeColor = Color.White;
-            lblQuickAccessTitle.Location = new Point(0, 0);
-            lblQuickAccessTitle.Name = "lblQuickAccessTitle";
-            lblQuickAccessTitle.Size = new Size(188, 28);
-            lblQuickAccessTitle.TabIndex = 0;
-            lblQuickAccessTitle.Text = "Quick Access";
-            lblQuickAccessTitle.TextAlign = ContentAlignment.MiddleLeft;
-            // 
-            // pnlCenter
-            // 
-            pnlCenter.BackColor = Color.White;
-            pnlCenter.BorderStyle = BorderStyle.FixedSingle;
-            pnlCenter.Controls.Add(lvFiles);
-            pnlCenter.Location = new Point(210, 122);
-            pnlCenter.Name = "pnlCenter";
-            pnlCenter.Size = new Size(559, 196);
-            pnlCenter.TabIndex = 6;
-            // 
-            // lvFiles
-            // 
-            lvFiles.BorderStyle = BorderStyle.None;
-            lvFiles.Columns.AddRange(new ColumnHeader[] { columnHeader1, columnHeader2, columnHeader3, columnHeader4 });
-            lvFiles.FullRowSelect = true;
-            lvFiles.GridLines = true;
-            lvFiles.Location = new Point(-1, 3);
-            lvFiles.Name = "lvFiles";
-            lvFiles.Size = new Size(570, 246);
-            lvFiles.SmallImageList = imgListQuick;
-            lvFiles.TabIndex = 0;
-            lvFiles.UseCompatibleStateImageBehavior = false;
-            lvFiles.View = View.Details;
-            lvFiles.SelectedIndexChanged += lvFiles_SelectedIndexChanged;
-            lvFiles.DoubleClick += lvFiles_DoubleClick_1;
-            // 
-            // columnHeader1
-            // 
-            columnHeader1.Text = "Name";
-            columnHeader1.Width = 230;
-            // 
-            // columnHeader2
-            // 
-            columnHeader2.Text = "Type";
-            columnHeader2.Width = 115;
-            // 
-            // columnHeader3
-            // 
-            columnHeader3.Text = "Size";
-            columnHeader3.Width = 95;
-            // 
-            // columnHeader4
-            // 
-            columnHeader4.Text = "Data Modified";
-            columnHeader4.Width = 120;
-            // 
-            // lblPath
-            // 
-            lblPath.AutoSize = true;
-            lblPath.Font = new Font("Segoe UI", 10.2F, FontStyle.Bold, GraphicsUnit.Point, 0);
-            lblPath.Location = new Point(210, 85);
-            lblPath.Name = "lblPath";
-            lblPath.Size = new Size(51, 23);
-            lblPath.TabIndex = 7;
-            lblPath.Text = "Path:";
-            // 
-            // textBox1
-            // 
-            textBox1.Location = new Point(255, 85);
-            textBox1.Name = "textBox1";
-            textBox1.Size = new Size(238, 27);
-            textBox1.TabIndex = 8;
-            textBox1.KeyDown += textBox1_KeyDown;
-            // 
-            // btnBrowse
-            // 
-            btnBrowse.BackColor = Color.WhiteSmoke;
-            btnBrowse.FlatStyle = FlatStyle.Flat;
-            btnBrowse.Font = new Font("Segoe UI", 9F, FontStyle.Bold, GraphicsUnit.Point, 0);
-            btnBrowse.ForeColor = Color.Black;
-            btnBrowse.Location = new Point(498, 85);
-            btnBrowse.Name = "btnBrowse";
-            btnBrowse.Size = new Size(85, 26);
-            btnBrowse.TabIndex = 9;
-            btnBrowse.Text = "Browse";
-            btnBrowse.UseVisualStyleBackColor = false;
-            btnBrowse.Click += btnBrowse_Click;
-            // 
-            // txtSearch
-            // 
-            txtSearch.Location = new Point(591, 85);
-            txtSearch.Name = "txtSearch";
-            txtSearch.PlaceholderText = "Search files...";
-            txtSearch.Size = new Size(125, 27);
-            txtSearch.TabIndex = 10;
-            txtSearch.KeyDown += txtSearch_KeyDown;
-            // 
-            // btnSearch
-            // 
-            btnSearch.FlatStyle = FlatStyle.Flat;
-            btnSearch.Location = new Point(722, 85);
-            btnSearch.Name = "btnSearch";
-            btnSearch.Size = new Size(47, 29);
-            btnSearch.TabIndex = 11;
-            btnSearch.Text = "🔍";
-            btnSearch.UseVisualStyleBackColor = true;
-            btnSearch.Click += btnSearch_Click;
-            // 
-            // pnlOperations
-            // 
-            pnlOperations.BackColor = Color.FromArgb(235, 244, 255);
-            pnlOperations.BorderStyle = BorderStyle.FixedSingle;
-            pnlOperations.Controls.Add(btnDriveInfo);
-            pnlOperations.Controls.Add(btnSearchOp);
-            pnlOperations.Controls.Add(btnOpen);
-            pnlOperations.Controls.Add(btnCopyMove);
-            pnlOperations.Controls.Add(btnWriteFile);
-            pnlOperations.Controls.Add(btnReadFile);
-            pnlOperations.Controls.Add(btnDelete);
-            pnlOperations.Controls.Add(btnCreateFolder);
-            pnlOperations.Controls.Add(btnCreateFile);
-            pnlOperations.Controls.Add(lblOperations);
-            pnlOperations.Location = new Point(780, 85);
-            pnlOperations.Name = "pnlOperations";
-            pnlOperations.Size = new Size(298, 415);
-            pnlOperations.TabIndex = 12;
-            // 
-            // btnDriveInfo
-            // 
-            btnDriveInfo.BackColor = Color.WhiteSmoke;
-            btnDriveInfo.Cursor = Cursors.Hand;
-            btnDriveInfo.FlatStyle = FlatStyle.Flat;
-            btnDriveInfo.Font = new Font("Segoe UI", 9F, FontStyle.Bold, GraphicsUnit.Point, 0);
-            btnDriveInfo.ForeColor = Color.Black;
-            btnDriveInfo.ImageAlign = ContentAlignment.MiddleLeft;
-            btnDriveInfo.ImageIndex = 2;
-            btnDriveInfo.ImageList = imgListButtons;
-            btnDriveInfo.Location = new Point(65, 369);
-            btnDriveInfo.Name = "btnDriveInfo";
-            btnDriveInfo.Size = new Size(170, 40);
-            btnDriveInfo.TabIndex = 9;
-            btnDriveInfo.Text = "Get Drive Info";
-            btnDriveInfo.TextAlign = ContentAlignment.MiddleRight;
-            btnDriveInfo.UseVisualStyleBackColor = false;
-            btnDriveInfo.Click += btnDriveInfo_Click;
-            // 
-            // imgListButtons
-            // 
-            imgListButtons.ColorDepth = ColorDepth.Depth32Bit;
-            imgListButtons.ImageStream = (ImageListStreamer)resources.GetObject("imgListButtons.ImageStream");
-            imgListButtons.TransparentColor = Color.Transparent;
-            imgListButtons.Images.SetKeyName(0, "Create File.png");
-            imgListButtons.Images.SetKeyName(1, "Create Folder.png");
-            imgListButtons.Images.SetKeyName(2, "Get Drive Info.png");
-            imgListButtons.Images.SetKeyName(3, "Search Files.png");
-            imgListButtons.Images.SetKeyName(4, "Open.png");
-            imgListButtons.Images.SetKeyName(5, "Copy Move.png");
-            imgListButtons.Images.SetKeyName(6, "Write File.png");
-            imgListButtons.Images.SetKeyName(7, "Read File.png");
-            imgListButtons.Images.SetKeyName(8, "Delete.png");
-            // 
-            // btnSearchOp
-            // 
-            btnSearchOp.BackColor = Color.FromArgb(108, 92, 231);
-            btnSearchOp.Cursor = Cursors.Hand;
-            btnSearchOp.FlatStyle = FlatStyle.Flat;
-            btnSearchOp.Font = new Font("Segoe UI", 9F, FontStyle.Bold, GraphicsUnit.Point, 0);
-            btnSearchOp.ForeColor = Color.White;
-            btnSearchOp.ImageAlign = ContentAlignment.TopCenter;
-            btnSearchOp.ImageIndex = 3;
-            btnSearchOp.ImageList = imgListButtons;
-            btnSearchOp.Location = new Point(153, 292);
-            btnSearchOp.Name = "btnSearchOp";
-            btnSearchOp.Size = new Size(133, 72);
-            btnSearchOp.TabIndex = 8;
-            btnSearchOp.Text = "Search Files";
-            btnSearchOp.TextAlign = ContentAlignment.BottomCenter;
-            btnSearchOp.UseVisualStyleBackColor = false;
-            btnSearchOp.Click += btnSearchOp_Click;
-            // 
-            // btnOpen
-            // 
-            btnOpen.BackColor = Color.FromArgb(41, 128, 185);
-            btnOpen.Cursor = Cursors.Hand;
-            btnOpen.FlatStyle = FlatStyle.Flat;
-            btnOpen.Font = new Font("Segoe UI", 9F, FontStyle.Bold, GraphicsUnit.Point, 0);
-            btnOpen.ForeColor = Color.White;
-            btnOpen.ImageAlign = ContentAlignment.TopCenter;
-            btnOpen.ImageIndex = 4;
-            btnOpen.ImageList = imgListButtons;
-            btnOpen.Location = new Point(153, 117);
-            btnOpen.Name = "btnOpen";
-            btnOpen.Size = new Size(133, 91);
-            btnOpen.TabIndex = 7;
-            btnOpen.Text = "Open (File/Folder)";
-            btnOpen.TextAlign = ContentAlignment.BottomCenter;
-            btnOpen.UseVisualStyleBackColor = false;
-            btnOpen.Click += btnOpen_Click;
-            // 
-            // btnCopyMove
-            // 
-            btnCopyMove.BackColor = Color.FromArgb(22, 160, 133);
-            btnCopyMove.Cursor = Cursors.Hand;
-            btnCopyMove.FlatStyle = FlatStyle.Flat;
-            btnCopyMove.Font = new Font("Segoe UI", 9F, FontStyle.Bold, GraphicsUnit.Point, 0);
-            btnCopyMove.ForeColor = Color.White;
-            btnCopyMove.ImageAlign = ContentAlignment.TopCenter;
-            btnCopyMove.ImageIndex = 5;
-            btnCopyMove.ImageList = imgListButtons;
-            btnCopyMove.Location = new Point(153, 214);
-            btnCopyMove.Name = "btnCopyMove";
-            btnCopyMove.Size = new Size(133, 72);
-            btnCopyMove.TabIndex = 6;
-            btnCopyMove.Text = "Copy / Move";
-            btnCopyMove.TextAlign = ContentAlignment.BottomCenter;
-            btnCopyMove.UseVisualStyleBackColor = false;
-            btnCopyMove.Click += btnCopyMove_Click;
-            // 
-            // btnWriteFile
-            // 
-            btnWriteFile.BackColor = Color.FromArgb(243, 156, 18);
-            btnWriteFile.Cursor = Cursors.Hand;
-            btnWriteFile.FlatStyle = FlatStyle.Flat;
-            btnWriteFile.Font = new Font("Segoe UI", 9F, FontStyle.Bold, GraphicsUnit.Point, 0);
-            btnWriteFile.ForeColor = Color.White;
-            btnWriteFile.ImageAlign = ContentAlignment.TopCenter;
-            btnWriteFile.ImageIndex = 6;
-            btnWriteFile.ImageList = imgListButtons;
-            btnWriteFile.Location = new Point(10, 214);
-            btnWriteFile.Name = "btnWriteFile";
-            btnWriteFile.Size = new Size(133, 72);
-            btnWriteFile.TabIndex = 5;
-            btnWriteFile.Text = "Write File";
-            btnWriteFile.TextAlign = ContentAlignment.BottomCenter;
-            btnWriteFile.UseVisualStyleBackColor = false;
-            btnWriteFile.Click += btnWriteFile_Click;
-            // 
-            // btnReadFile
-            // 
-            btnReadFile.BackColor = Color.FromArgb(142, 68, 173);
-            btnReadFile.Cursor = Cursors.Hand;
-            btnReadFile.FlatStyle = FlatStyle.Flat;
-            btnReadFile.Font = new Font("Segoe UI", 9F, FontStyle.Bold, GraphicsUnit.Point, 0);
-            btnReadFile.ForeColor = Color.White;
-            btnReadFile.ImageAlign = ContentAlignment.TopCenter;
-            btnReadFile.ImageIndex = 7;
-            btnReadFile.ImageList = imgListButtons;
-            btnReadFile.Location = new Point(12, 292);
-            btnReadFile.Name = "btnReadFile";
-            btnReadFile.Size = new Size(133, 72);
-            btnReadFile.TabIndex = 4;
-            btnReadFile.Text = "Read File";
-            btnReadFile.TextAlign = ContentAlignment.BottomCenter;
-            btnReadFile.UseVisualStyleBackColor = false;
-            btnReadFile.Click += btnReadFile_Click;
-            // 
-            // btnDelete
-            // 
-            btnDelete.BackColor = Color.FromArgb(231, 76, 60);
-            btnDelete.Cursor = Cursors.Hand;
-            btnDelete.FlatStyle = FlatStyle.Flat;
-            btnDelete.Font = new Font("Segoe UI", 9F, FontStyle.Bold, GraphicsUnit.Point, 0);
-            btnDelete.ForeColor = Color.White;
-            btnDelete.ImageAlign = ContentAlignment.TopCenter;
-            btnDelete.ImageIndex = 8;
-            btnDelete.ImageList = imgListButtons;
-            btnDelete.Location = new Point(10, 117);
-            btnDelete.Name = "btnDelete";
-            btnDelete.Size = new Size(133, 89);
-            btnDelete.TabIndex = 3;
-            btnDelete.Text = "Delete (File/Folder)";
-            btnDelete.TextAlign = ContentAlignment.BottomCenter;
-            btnDelete.UseVisualStyleBackColor = false;
-            btnDelete.Click += btnDelete_Click;
-            // 
-            // btnCreateFolder
-            // 
-            btnCreateFolder.BackColor = Color.FromArgb(75, 181, 67);
-            btnCreateFolder.Cursor = Cursors.Hand;
-            btnCreateFolder.FlatStyle = FlatStyle.Flat;
-            btnCreateFolder.Font = new Font("Segoe UI", 9F, FontStyle.Bold, GraphicsUnit.Point, 0);
-            btnCreateFolder.ForeColor = Color.White;
-            btnCreateFolder.ImageAlign = ContentAlignment.TopCenter;
-            btnCreateFolder.ImageIndex = 1;
-            btnCreateFolder.ImageList = imgListButtons;
-            btnCreateFolder.Location = new Point(153, 37);
-            btnCreateFolder.Name = "btnCreateFolder";
-            btnCreateFolder.Size = new Size(133, 72);
-            btnCreateFolder.TabIndex = 2;
-            btnCreateFolder.Text = "Create Folder";
-            btnCreateFolder.TextAlign = ContentAlignment.BottomCenter;
-            btnCreateFolder.UseVisualStyleBackColor = false;
-            btnCreateFolder.Click += btnCreateFolder_Click;
-            // 
-            // btnCreateFile
-            // 
-            btnCreateFile.BackColor = Color.FromArgb(29, 143, 225);
-            btnCreateFile.Cursor = Cursors.Hand;
-            btnCreateFile.FlatStyle = FlatStyle.Flat;
-            btnCreateFile.Font = new Font("Segoe UI", 9F, FontStyle.Bold, GraphicsUnit.Point, 0);
-            btnCreateFile.ForeColor = Color.White;
-            btnCreateFile.ImageAlign = ContentAlignment.TopCenter;
-            btnCreateFile.ImageIndex = 0;
-            btnCreateFile.ImageList = imgListButtons;
-            btnCreateFile.Location = new Point(10, 37);
-            btnCreateFile.Name = "btnCreateFile";
-            btnCreateFile.Size = new Size(133, 72);
-            btnCreateFile.TabIndex = 1;
-            btnCreateFile.Text = "Create File";
-            btnCreateFile.TextAlign = ContentAlignment.BottomCenter;
-            btnCreateFile.UseVisualStyleBackColor = false;
-            btnCreateFile.Click += btnCreateFile_Click;
-            // 
-            // lblOperations
-            // 
-            lblOperations.BackColor = Color.FromArgb(30, 90, 180);
-            lblOperations.Dock = DockStyle.Top;
-            lblOperations.Font = new Font("Segoe UI", 10.8F, FontStyle.Bold, GraphicsUnit.Point, 0);
-            lblOperations.ForeColor = Color.White;
-            lblOperations.Location = new Point(0, 0);
-            lblOperations.Name = "lblOperations";
-            lblOperations.Size = new Size(296, 30);
-            lblOperations.TabIndex = 0;
-            lblOperations.Text = "⚙️ Operations";
-            lblOperations.TextAlign = ContentAlignment.MiddleLeft;
-            // 
-            // pnlCurrentOp
-            // 
-            pnlCurrentOp.BackColor = Color.White;
-            pnlCurrentOp.BorderStyle = BorderStyle.FixedSingle;
-            pnlCurrentOp.Controls.Add(lblThreadInfo);
-            pnlCurrentOp.Controls.Add(lblPercent);
-            pnlCurrentOp.Controls.Add(pbOperation);
-            pnlCurrentOp.Controls.Add(lblCurrentTask);
-            pnlCurrentOp.Controls.Add(lblCurrentOpTitle);
-            pnlCurrentOp.Location = new Point(780, 506);
-            pnlCurrentOp.Name = "pnlCurrentOp";
-            pnlCurrentOp.Size = new Size(296, 135);
-            pnlCurrentOp.TabIndex = 13;
-            // 
-            // lblThreadInfo
-            // 
-            lblThreadInfo.Font = new Font("Segoe UI", 10.2F, FontStyle.Bold, GraphicsUnit.Point, 0);
-            lblThreadInfo.ForeColor = Color.DimGray;
-            lblThreadInfo.Location = new Point(6, 98);
-            lblThreadInfo.Name = "lblThreadInfo";
-            lblThreadInfo.Size = new Size(270, 20);
-            lblThreadInfo.TabIndex = 4;
-            lblThreadInfo.Text = "Running in: Idle";
-            // 
-            // lblPercent
-            // 
-            lblPercent.AutoSize = true;
-            lblPercent.Font = new Font("Segoe UI", 10.2F, FontStyle.Bold, GraphicsUnit.Point, 0);
-            lblPercent.ForeColor = Color.Black;
-            lblPercent.Location = new Point(256, 64);
-            lblPercent.Name = "lblPercent";
-            lblPercent.Size = new Size(35, 23);
-            lblPercent.TabIndex = 3;
-            lblPercent.Text = "0%";
-            // 
-            // pbOperation
-            // 
-            pbOperation.Location = new Point(6, 65);
-            pbOperation.Name = "pbOperation";
-            pbOperation.Size = new Size(245, 22);
-            pbOperation.TabIndex = 2;
-            // 
-            // lblCurrentTask
-            // 
-            lblCurrentTask.AutoSize = true;
-            lblCurrentTask.Font = new Font("Segoe UI", 10.2F, FontStyle.Bold, GraphicsUnit.Point, 0);
-            lblCurrentTask.ForeColor = Color.Black;
-            lblCurrentTask.Location = new Point(6, 31);
-            lblCurrentTask.Name = "lblCurrentTask";
-            lblCurrentTask.Size = new Size(73, 23);
-            lblCurrentTask.TabIndex = 1;
-            lblCurrentTask.Text = "Ready...";
-            // 
-            // lblCurrentOpTitle
-            // 
-            lblCurrentOpTitle.Font = new Font("Segoe UI", 10.2F, FontStyle.Bold, GraphicsUnit.Point, 0);
-            lblCurrentOpTitle.ForeColor = Color.FromArgb(30, 90, 180);
-            lblCurrentOpTitle.Location = new Point(6, 3);
-            lblCurrentOpTitle.Name = "lblCurrentOpTitle";
-            lblCurrentOpTitle.Size = new Size(270, 22);
-            lblCurrentOpTitle.TabIndex = 0;
-            lblCurrentOpTitle.Text = "📶Current Operation";
-            // 
-            // pnlFileDetails
-            // 
-            pnlFileDetails.BackColor = Color.White;
-            pnlFileDetails.BorderStyle = BorderStyle.FixedSingle;
-            pnlFileDetails.Controls.Add(lblDetailMod);
-            pnlFileDetails.Controls.Add(label2);
-            pnlFileDetails.Controls.Add(lblDetailCreated);
-            pnlFileDetails.Controls.Add(label7);
-            pnlFileDetails.Controls.Add(lblDetailAttr);
-            pnlFileDetails.Controls.Add(label6);
-            pnlFileDetails.Controls.Add(lblDetailSize);
-            pnlFileDetails.Controls.Add(Label4);
-            pnlFileDetails.Controls.Add(lblDetailExt);
-            pnlFileDetails.Controls.Add(label5);
-            pnlFileDetails.Controls.Add(lblDetailPath);
-            pnlFileDetails.Controls.Add(label3);
-            pnlFileDetails.Controls.Add(lblDetailName);
-            pnlFileDetails.Controls.Add(label1);
-            pnlFileDetails.Controls.Add(pictureBox1);
-            pnlFileDetails.Controls.Add(lblFileDetailsHeader);
-            pnlFileDetails.Location = new Point(12, 395);
-            pnlFileDetails.Name = "pnlFileDetails";
-            pnlFileDetails.Size = new Size(388, 246);
-            pnlFileDetails.TabIndex = 14;
-            // 
-            // lblDetailMod
-            // 
-            lblDetailMod.AutoSize = true;
-            lblDetailMod.Font = new Font("Segoe UI", 8F);
-            lblDetailMod.Location = new Point(150, 192);
-            lblDetailMod.Name = "lblDetailMod";
-            lblDetailMod.Size = new Size(15, 19);
-            lblDetailMod.TabIndex = 15;
-            lblDetailMod.Text = "-";
-            // 
-            // label2
-            // 
-            label2.AutoSize = true;
-            label2.Font = new Font("Segoe UI", 8F);
-            label2.Location = new Point(88, 192);
-            label2.Name = "label2";
-            label2.Size = new Size(66, 19);
-            label2.TabIndex = 14;
-            label2.Text = "Modified:";
-            // 
-            // lblDetailCreated
-            // 
-            lblDetailCreated.AutoSize = true;
-            lblDetailCreated.Font = new Font("Segoe UI", 8F);
-            lblDetailCreated.Location = new Point(143, 167);
-            lblDetailCreated.Name = "lblDetailCreated";
-            lblDetailCreated.Size = new Size(15, 19);
-            lblDetailCreated.TabIndex = 13;
-            lblDetailCreated.Text = "-";
-            // 
-            // label7
-            // 
-            label7.AutoSize = true;
-            label7.Font = new Font("Segoe UI", 8F);
-            label7.Location = new Point(88, 167);
-            label7.Name = "label7";
-            label7.Size = new Size(60, 19);
-            label7.TabIndex = 12;
-            label7.Text = "Created:";
-            // 
-            // lblDetailAttr
-            // 
-            lblDetailAttr.AutoSize = true;
-            lblDetailAttr.Font = new Font("Segoe UI", 8F);
-            lblDetailAttr.Location = new Point(158, 143);
-            lblDetailAttr.Name = "lblDetailAttr";
-            lblDetailAttr.Size = new Size(15, 19);
-            lblDetailAttr.TabIndex = 11;
-            lblDetailAttr.Text = "-";
-            // 
-            // label6
-            // 
-            label6.AutoSize = true;
-            label6.Font = new Font("Segoe UI", 8F);
-            label6.Location = new Point(88, 142);
-            label6.Name = "label6";
-            label6.Size = new Size(73, 19);
-            label6.TabIndex = 10;
-            label6.Text = "Attributes:";
-            // 
-            // lblDetailSize
-            // 
-            lblDetailSize.AutoSize = true;
-            lblDetailSize.Font = new Font("Segoe UI", 8F);
-            lblDetailSize.Location = new Point(120, 118);
-            lblDetailSize.Name = "lblDetailSize";
-            lblDetailSize.Size = new Size(15, 19);
-            lblDetailSize.TabIndex = 9;
-            lblDetailSize.Text = "-";
-            // 
-            // Label4
-            // 
-            Label4.AutoSize = true;
-            Label4.Font = new Font("Segoe UI", 8F);
-            Label4.Location = new Point(88, 117);
-            Label4.Name = "Label4";
-            Label4.Size = new Size(35, 19);
-            Label4.TabIndex = 8;
-            Label4.Text = "Size:";
-            // 
-            // lblDetailExt
-            // 
-            lblDetailExt.AutoSize = true;
-            lblDetailExt.Font = new Font("Segoe UI", 8F);
-            lblDetailExt.Location = new Point(153, 86);
-            lblDetailExt.Name = "lblDetailExt";
-            lblDetailExt.Size = new Size(15, 19);
-            lblDetailExt.TabIndex = 7;
-            lblDetailExt.Text = "-";
-            // 
-            // label5
-            // 
-            label5.AutoSize = true;
-            label5.Font = new Font("Segoe UI", 8F);
-            label5.Location = new Point(88, 92);
-            label5.Name = "label5";
-            label5.Size = new Size(70, 19);
-            label5.TabIndex = 6;
-            label5.Text = "Extension:";
-            // 
-            // lblDetailPath
-            // 
-            lblDetailPath.AutoEllipsis = true;
-            lblDetailPath.Font = new Font("Segoe UI", 8F);
-            lblDetailPath.Location = new Point(153, 62);
-            lblDetailPath.Name = "lblDetailPath";
-            lblDetailPath.Size = new Size(170, 16);
-            lblDetailPath.TabIndex = 5;
-            lblDetailPath.Text = "-";
-            lblDetailPath.Click += label2_Click;
-            // 
-            // label3
-            // 
-            label3.Font = new Font("Segoe UI", 8F);
-            label3.Location = new Point(88, 67);
-            label3.Name = "label3";
-            label3.Size = new Size(74, 19);
-            label3.TabIndex = 4;
-            label3.Text = "Full Path:";
-            // 
-            // lblDetailName
-            // 
-            lblDetailName.AutoSize = true;
-            lblDetailName.Font = new Font("Segoe UI", 8F);
-            lblDetailName.Location = new Point(136, 41);
-            lblDetailName.Name = "lblDetailName";
-            lblDetailName.Size = new Size(15, 19);
-            lblDetailName.TabIndex = 3;
-            lblDetailName.Text = "-";
-            // 
-            // label1
-            // 
-            label1.AutoSize = true;
-            label1.Font = new Font("Segoe UI", 8F);
-            label1.Location = new Point(88, 42);
-            label1.Name = "label1";
-            label1.Size = new Size(48, 19);
-            label1.TabIndex = 2;
-            label1.Text = "Name:";
-            // 
-            // pictureBox1
-            // 
-            pictureBox1.Location = new Point(12, 65);
-            pictureBox1.Name = "pictureBox1";
-            pictureBox1.Size = new Size(59, 71);
-            pictureBox1.SizeMode = PictureBoxSizeMode.StretchImage;
-            pictureBox1.TabIndex = 1;
-            pictureBox1.TabStop = false;
-            // 
-            // lblFileDetailsHeader
-            // 
-            lblFileDetailsHeader.BackColor = Color.FromArgb(30, 90, 180);
-            lblFileDetailsHeader.Dock = DockStyle.Top;
-            lblFileDetailsHeader.Font = new Font("Segoe UI", 10.2F, FontStyle.Bold, GraphicsUnit.Point, 0);
-            lblFileDetailsHeader.ForeColor = Color.White;
-            lblFileDetailsHeader.Location = new Point(0, 0);
-            lblFileDetailsHeader.Name = "lblFileDetailsHeader";
-            lblFileDetailsHeader.Size = new Size(386, 32);
-            lblFileDetailsHeader.TabIndex = 0;
-            lblFileDetailsHeader.Text = "ℹ️ File Details";
-            lblFileDetailsHeader.TextAlign = ContentAlignment.MiddleLeft;
-            // 
-            // pnlOperationsLog
-            // 
-            pnlOperationsLog.BackColor = Color.White;
-            pnlOperationsLog.BorderStyle = BorderStyle.FixedSingle;
-            pnlOperationsLog.Controls.Add(rtbLog);
-            pnlOperationsLog.Controls.Add(label8);
-            pnlOperationsLog.Location = new Point(411, 395);
-            pnlOperationsLog.Name = "pnlOperationsLog";
-            pnlOperationsLog.Size = new Size(358, 246);
-            pnlOperationsLog.TabIndex = 15;
-            // 
-            // rtbLog
-            // 
-            rtbLog.BackColor = Color.White;
-            rtbLog.BorderStyle = BorderStyle.None;
-            rtbLog.Dock = DockStyle.Fill;
-            rtbLog.ForeColor = Color.FromArgb(45, 45, 48);
-            rtbLog.Location = new Point(0, 32);
-            rtbLog.Name = "rtbLog";
-            rtbLog.ReadOnly = true;
-            rtbLog.ScrollBars = RichTextBoxScrollBars.Vertical;
-            rtbLog.Size = new Size(356, 212);
-            rtbLog.TabIndex = 1;
-            rtbLog.Text = "";
-            // 
-            // label8
-            // 
-            label8.BackColor = Color.FromArgb(30, 90, 180);
-            label8.Dock = DockStyle.Top;
-            label8.Font = new Font("Segoe UI", 10.2F, FontStyle.Bold, GraphicsUnit.Point, 0);
-            label8.ForeColor = Color.White;
-            label8.Location = new Point(0, 0);
-            label8.Name = "label8";
-            label8.Size = new Size(356, 32);
-            label8.TabIndex = 0;
-            label8.Text = "📑Operations Log";
-            // 
-            // lblQuickTitle
-            // 
-            AutoScaleDimensions = new SizeF(8F, 20F);
-            AutoScaleMode = AutoScaleMode.Font;
-            BackColor = Color.FromArgb(232, 240, 250);
-            ClientSize = new Size(1082, 704);
-            Controls.Add(pnlOperationsLog);
-            Controls.Add(pnlFileDetails);
-            Controls.Add(pnlCurrentOp);
-            Controls.Add(pnlOperations);
-            Controls.Add(btnSearch);
-            Controls.Add(txtSearch);
-            Controls.Add(btnBrowse);
-            Controls.Add(textBox1);
-            Controls.Add(lblPath);
-            Controls.Add(pnlCenter);
-            Controls.Add(pnlQuickAccess);
-            Controls.Add(pnlHeader);
-            Name = "lblQuickTitle";
-            StartPosition = FormStartPosition.CenterScreen;
-            Text = "File&FolderManger";
-            pnlHeader.ResumeLayout(false);
-            pnlHeader.PerformLayout();
-            ((System.ComponentModel.ISupportInitialize)picLogo).EndInit();
-            pnlQuickAccess.ResumeLayout(false);
-            pnlCenter.ResumeLayout(false);
-            pnlOperations.ResumeLayout(false);
-            pnlCurrentOp.ResumeLayout(false);
-            pnlCurrentOp.PerformLayout();
-            pnlFileDetails.ResumeLayout(false);
-            pnlFileDetails.PerformLayout();
-            ((System.ComponentModel.ISupportInitialize)pictureBox1).EndInit();
-            pnlOperationsLog.ResumeLayout(false);
-            ResumeLayout(false);
-            PerformLayout();
+            if (lvFiles.SelectedItems.Count == 0) return;
+            string fullPath = lvFiles.SelectedItems[0].Tag?.ToString() ?? "";
+            if (Directory.Exists(fullPath)) await LoadDirectoryAsync(fullPath);
+            else if (File.Exists(fullPath))
+            {
+                Process.Start(new ProcessStartInfo(fullPath) { UseShellExecute = true });
+                Log($"Opened: {Path.GetFileName(fullPath)}", Color.FromArgb(30, 90, 180));
+            }
         }
 
-        #endregion
+        private void lvFiles_SelectedIndexChanged(object? sender, EventArgs e)
+        {
+            if (lvFiles.SelectedItems.Count == 0) { ClearDetails(); return; }
+            string fullPath = lvFiles.SelectedItems[0].Tag?.ToString() ?? "";
 
-        private Label lblPath;
-        private TextBox txtPath;
-        private Button btnBrowse;
-        private TextBox txtSearch;
-        private Panel pnlHeader;
-        private PictureBox picLogo;
-        private Label lblTitle;
-        private Label lblSubtitle;
-        private Label lblBadge;
-        private Panel pnlQuickAccess;
-        private Label lblQuickAccessTitle;
-        private ListView lvQuickAccess;
-        private ImageList imgListQuick;
-        private Panel pnlCenter;
-        private ListView lvFiles;
-        private ColumnHeader columnHeader1;
-        private ColumnHeader columnHeader2;
-        private ColumnHeader columnHeader3;
-        private ColumnHeader columnHeader4;
-        private TextBox textBox1;
-        private Button btnSearch;
-        private Panel pnlOperations;
-        private Label lblOperations;
-        private Button btnCreateFile;
-        private ImageList imgListButtons;
-        private Button btnCreateFolder;
-        private Button btnCopyMove;
-        private Button btnWriteFile;
-        private Button btnReadFile;
-        private Button btnDelete;
-        private Button btnOpen;
-        private Button btnDriveInfo;
-        private Button btnSearchOp;
-        private Panel pnlCurrentOp;
-        private Label lblCurrentTask;
-        private Label lblCurrentOpTitle;
-        private Label lblThreadInfo;
-        private Label lblPercent;
-        private ProgressBar pbOperation;
-        private Panel pnlFileDetails;
-        private Label lblFileDetailsHeader;
-        private PictureBox pictureBox1;
-        private Label lblDetailPath;
-        private Label label3;
-        private Label lblDetailName;
-        private Label label1;
-        private Label lblDetailExt;
-        private Label label5;
-        private Label lblDetailAttr;
-        private Label label6;
-        private Label lblDetailSize;
-        private Label Label4;
-        private Label lblDetailCreated;
-        private Label label7;
-        private Label lblDetailMod;
-        private Label label2;
-        private Panel pnlOperationsLog;
-        private Label label8;
-        private RichTextBox rtbLog;
+            try
+            {
+                if (Directory.Exists(fullPath))
+                {
+                    var dir = new DirectoryInfo(fullPath);
+                    lblDetailName.Text = dir.Name; lblDetailPath.Text = dir.FullName;
+                    lblDetailExt.Text = "Folder"; lblDetailSize.Text = "Directory";
+                    lblDetailAttr.Text = dir.Attributes.ToString();
+                    lblDetailCreated.Text = dir.CreationTime.ToString("yyyy-MM-dd HH:mm");
+                    lblDetailMod.Text = dir.LastWriteTime.ToString("yyyy-MM-dd HH:mm");
+                    if (imgListQuick.Images.Count > 2) pictureBox1.Image = imgListQuick.Images[2];
+                }
+                else if (File.Exists(fullPath))
+                {
+                    var file = new FileInfo(fullPath);
+                    lblDetailName.Text = file.Name; lblDetailPath.Text = file.FullName;
+                    lblDetailExt.Text = string.IsNullOrEmpty(file.Extension) ? "None" : file.Extension;
+                    lblDetailSize.Text = FormatSize(file.Length);
+                    lblDetailAttr.Text = file.Attributes.ToString();
+                    lblDetailCreated.Text = file.CreationTime.ToString("yyyy-MM-dd HH:mm");
+                    lblDetailMod.Text = file.LastWriteTime.ToString("yyyy-MM-dd HH:mm");
+                    pictureBox1.Image = Icon.ExtractAssociatedIcon(fullPath)?.ToBitmap();
+                }
+            }
+            catch { }
+        }
+
+        // =========================================================
+        // 2. تحميل المجلدات والدرايفات
+        // =========================================================
+        private async Task LoadDirectoryAsync(string path)
+        {
+            if (string.IsNullOrWhiteSpace(path)) return;
+            if (path == "This PC") { await LoadDrivesAsync(); return; }
+            if (!Directory.Exists(path)) { MessageBox.Show("المسار غير موجود."); return; }
+
+            currentPath = path;
+            textBox1.Text = currentPath;
+            ClearDetails();
+            StartOperationUI("Loading...");
+
+            var items = await Task.Run(() =>
+            {
+                UpdateThreadLabel($"Worker Thread #{Environment.CurrentManagedThreadId}");
+                var list = new List<ListViewItem>();
+                var dirInfo = new DirectoryInfo(path);
+
+                foreach (var dir in dirInfo.GetDirectories().Where(d => (d.Attributes & FileAttributes.System) == 0))
+                {
+                    try
+                    {
+                        var item = new ListViewItem(dir.Name, 2);
+                        item.SubItems.AddRange(new[] { "Folder", "-", dir.LastWriteTime.ToString("yyyy-MM-dd HH:mm") });
+                        item.Tag = dir.FullName;
+                        list.Add(item);
+                    }
+                    catch { }
+                }
+
+                foreach (var file in dirInfo.GetFiles().Where(f => (f.Attributes & FileAttributes.System) == 0))
+                {
+                    try
+                    {
+                        string ext = string.IsNullOrEmpty(file.Extension) ? "File" : file.Extension.ToUpper().TrimStart('.') + " File";
+                        var item = new ListViewItem(file.Name, GetIconIndex(file.Extension));
+                        item.SubItems.AddRange(new[] { ext, FormatSize(file.Length), file.LastWriteTime.ToString("yyyy-MM-dd HH:mm") });
+                        item.Tag = file.FullName;
+                        list.Add(item);
+                    }
+                    catch { }
+                }
+                return list;
+            });
+
+            lvFiles.BeginUpdate();
+            lvFiles.Items.Clear();
+            lvFiles.Items.AddRange(items.ToArray());
+            lvFiles.EndUpdate();
+
+            CompleteOperationUI($"Loaded {items.Count} items.");
+            Log($"Opened: {currentPath} ({items.Count} items)", Color.DimGray);
+        }
+
+        private async Task LoadDrivesAsync()
+        {
+            currentPath = textBox1.Text = "This PC";
+            ClearDetails();
+            StartOperationUI("Loading Drives...");
+
+            var items = await Task.Run(() =>
+            {
+                UpdateThreadLabel($"Worker Thread #{Environment.CurrentManagedThreadId}");
+                return DriveInfo.GetDrives().Where(d => d.IsReady).Select(d =>
+                {
+                    var item = new ListViewItem($"{(string.IsNullOrEmpty(d.VolumeLabel) ? "Local Disk" : d.VolumeLabel)} ({d.Name.TrimEnd('\\')})", 6);
+                    item.SubItems.AddRange(new[] { d.DriveType.ToString(), $"{FormatSize(d.AvailableFreeSpace)} free / {FormatSize(d.TotalSize)}", "-" });
+                    item.Tag = d.RootDirectory.FullName;
+                    return item;
+                }).ToArray();
+            });
+
+            lvFiles.BeginUpdate();
+            lvFiles.Items.Clear();
+            lvFiles.Items.AddRange(items);
+            lvFiles.EndUpdate();
+
+            CompleteOperationUI("Drives loaded.");
+            Log("Loaded system drives (This PC).", Color.DimGray);
+        }
+
+        // =========================================================
+        // 3. العمليات الـ 9 (مع Mutex و FileStream و Append)
+        // =========================================================
+        private async Task CreateFileAsync()
+        {
+            if (!EnsureValidDirectory()) return;
+            string name = PromptInput("Create File", "اسم الملف (مثال: notes.txt):", "NewFile.txt");
+            if (string.IsNullOrWhiteSpace(name)) return;
+
+            StartOperationUI($"Creating {name}...");
+            await Task.Run(() =>
+            {
+                UpdateThreadLabel($"Worker Thread #{Environment.CurrentManagedThreadId}");
+                fileMutex.WaitOne();
+                try { using var fs = new FileStream(Path.Combine(currentPath, name), FileMode.CreateNew); }
+                finally { fileMutex.ReleaseMutex(); }
+            });
+
+            Log($"Created file: {name}", Color.SeaGreen);
+            await LoadDirectoryAsync(currentPath);
+        }
+
+        private async Task CreateFolderAsync()
+        {
+            if (!EnsureValidDirectory()) return;
+            string name = PromptInput("Create Folder", "اسم المجلد الجديد:", "New Folder");
+            if (string.IsNullOrWhiteSpace(name)) return;
+
+            StartOperationUI($"Creating {name}...");
+            await Task.Run(() =>
+            {
+                UpdateThreadLabel($"Worker Thread #{Environment.CurrentManagedThreadId}");
+                Directory.CreateDirectory(Path.Combine(currentPath, name));
+            });
+
+            Log($"Created folder: {name}", Color.SeaGreen);
+            await LoadDirectoryAsync(currentPath);
+        }
+
+        private void OpenSelectedItem()
+        {
+            if (lvFiles.SelectedItems.Count == 0) MessageBox.Show("حدد عنصراً أولاً.");
+            else lvFiles_DoubleClick(this, EventArgs.Empty);
+        }
+
+        private async Task DeleteSelectedAsync()
+        {
+            if (lvFiles.SelectedItems.Count == 0) { MessageBox.Show("حدد عنصراً لحذفه."); return; }
+            string path = lvFiles.SelectedItems[0].Tag?.ToString() ?? "";
+            string name = Path.GetFileName(path);
+
+            if (MessageBox.Show($"حذف '{name}' نهائياً؟", "تأكيد", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
+
+            StartOperationUI($"Deleting {name}...");
+            await Task.Run(() =>
+            {
+                UpdateThreadLabel($"Worker Thread #{Environment.CurrentManagedThreadId}");
+                fileMutex.WaitOne();
+                try
+                {
+                    if (Directory.Exists(path)) Directory.Delete(path, true);
+                    else if (File.Exists(path)) File.Delete(path);
+                }
+                finally { fileMutex.ReleaseMutex(); }
+            });
+
+            Log($"Deleted: {name}", Color.IndianRed);
+            await LoadDirectoryAsync(currentPath);
+        }
+
+        private async Task CopyOrMoveSelectedAsync()
+        {
+            if (lvFiles.SelectedItems.Count == 0) { MessageBox.Show("حدد عنصراً أولاً."); return; }
+            string src = lvFiles.SelectedItems[0].Tag?.ToString() ?? "";
+            string name = Path.GetFileName(src);
+
+            var choice = MessageBox.Show("Yes للنسخ (Copy)\nNo للنقل (Move)", "Copy / Move", MessageBoxButtons.YesNoCancel);
+            if (choice == DialogResult.Cancel) return;
+            bool isCopy = (choice == DialogResult.Yes);
+
+            using var fbd = new FolderBrowserDialog();
+            if (fbd.ShowDialog() != DialogResult.OK) return;
+            string dst = Path.Combine(fbd.SelectedPath, name);
+
+            StartOperationUI($"{(isCopy ? "Copying" : "Moving")} {name}...");
+            await Task.Run(() =>
+            {
+                UpdateThreadLabel($"Worker Thread #{Environment.CurrentManagedThreadId}");
+                fileMutex.WaitOne();
+                try
+                {
+                    if (File.Exists(src))
+                    {
+                        if (isCopy) CopyFileStreamWithProgress(src, dst);
+                        else { File.Move(src, dst, true); SetProgress(100); }
+                    }
+                    else if (Directory.Exists(src))
+                    {
+                        if (isCopy) CopyDirectoryRecursive(src, dst);
+                        else Directory.Move(src, dst);
+                        SetProgress(100);
+                    }
+                }
+                finally { fileMutex.ReleaseMutex(); }
+            });
+
+            Log($"{(isCopy ? "Copied" : "Moved")}: {name}", Color.Teal);
+            await LoadDirectoryAsync(currentPath);
+        }
+
+        private void CopyFileStreamWithProgress(string source, string dest)
+        {
+            using var src = new FileStream(source, FileMode.Open, FileAccess.Read);
+            using var dst = new FileStream(dest, FileMode.Create, FileAccess.Write);
+            byte[] buffer = new byte[81920];
+            long total = src.Length, copied = 0;
+            int read;
+            while ((read = src.Read(buffer, 0, buffer.Length)) > 0)
+            {
+                dst.Write(buffer, 0, read);
+                copied += read;
+                SetProgress(total == 0 ? 100 : (int)((copied * 100) / total));
+            }
+        }
+
+        private void CopyDirectoryRecursive(string srcDir, string dstDir)
+        {
+            Directory.CreateDirectory(dstDir);
+            foreach (var f in Directory.GetFiles(srcDir)) File.Copy(f, Path.Combine(dstDir, Path.GetFileName(f)), true);
+            foreach (var d in Directory.GetDirectories(srcDir)) CopyDirectoryRecursive(d, Path.Combine(dstDir, Path.GetFileName(d)));
+        }
+
+        private async Task WriteToFileAsync()
+        {
+            string? filePath = GetTargetFile();
+            if (string.IsNullOrEmpty(filePath)) return;
+
+            string content = PromptInput("Write File", "اكتب النص المراد حفظه:", "", multiline: true);
+            if (string.IsNullOrEmpty(content)) return;
+
+            var modeRes = MessageBox.Show("Yes = Append (إضافة للنص القديم)\nNo = Create (مسح القديم والكتابة من جديد)", "FileMode", MessageBoxButtons.YesNoCancel);
+            if (modeRes == DialogResult.Cancel) return;
+            FileMode mode = (modeRes == DialogResult.Yes) ? FileMode.Append : FileMode.Create;
+
+            StartOperationUI("Writing to file...");
+            await Task.Run(() =>
+            {
+                UpdateThreadLabel($"Worker Thread #{Environment.CurrentManagedThreadId}");
+                fileMutex.WaitOne(); // حماية الملف بالـ Mutex
+                try
+                {
+                    using var fs = new FileStream(filePath, mode, FileAccess.Write);
+                    using var sw = new StreamWriter(fs);
+                    sw.WriteLine(content);
+                }
+                finally { fileMutex.ReleaseMutex(); }
+            });
+
+            Log($"Wrote ({mode}) to {Path.GetFileName(filePath)}", Color.DarkOrange);
+            await LoadDirectoryAsync(currentPath);
+        }
+
+        private async Task ReadFromFileAsync()
+        {
+            if (lvFiles.SelectedItems.Count == 0) { MessageBox.Show("حدد ملفاً لقراءته."); return; }
+            string filePath = lvFiles.SelectedItems[0].Tag?.ToString() ?? "";
+            if (!File.Exists(filePath)) { MessageBox.Show("اختر ملفاً وليس مجلداً."); return; }
+
+            StartOperationUI("Reading file...");
+            string content = await Task.Run(() =>
+            {
+                UpdateThreadLabel($"Worker Thread #{Environment.CurrentManagedThreadId}");
+                fileMutex.WaitOne();
+                try
+                {
+                    using var fs = new FileStream(filePath, FileMode.Open, FileAccess.Read);
+                    using var sr = new StreamReader(fs);
+                    return sr.ReadToEnd();
+                }
+                finally { fileMutex.ReleaseMutex(); }
+            });
+
+            CompleteOperationUI("Read completed.");
+            Log($"Read file: {Path.GetFileName(filePath)}", Color.Purple);
+            ShowTextViewerDialog(Path.GetFileName(filePath), content);
+        }
+
+        private async Task StartSearchAsync()
+        {
+            if (!EnsureValidDirectory()) return;
+            string keyword = txtSearch.Text.Trim();
+            if (string.IsNullOrEmpty(keyword))
+            {
+                keyword = PromptInput("Search", "أدخل اسم الملف أو الامتداد:", "");
+                if (string.IsNullOrWhiteSpace(keyword)) return;
+                txtSearch.Text = keyword;
+            }
+
+            cts?.Cancel();
+            cts = new CancellationTokenSource();
+            var token = cts.Token;
+
+            StartOperationUI($"Searching '{keyword}'...");
+            lvFiles.Items.Clear();
+
+            var found = await Task.Run(() =>
+            {
+                UpdateThreadLabel($"Search Thread #{Environment.CurrentManagedThreadId}");
+                var results = new List<ListViewItem>();
+                SearchRecursive(currentPath, keyword, results, token);
+                return results;
+            });
+
+            lvFiles.BeginUpdate();
+            lvFiles.Items.AddRange(found.ToArray());
+            lvFiles.EndUpdate();
+
+            CompleteOperationUI($"Found {found.Count} matches.");
+            Log($"Search '{keyword}': {found.Count} results.", Color.Indigo);
+        }
+
+        private void SearchRecursive(string dir, string keyword, List<ListViewItem> results, CancellationToken token)
+        {
+            if (token.IsCancellationRequested) return;
+            try
+            {
+                foreach (var file in Directory.GetFiles(dir))
+                {
+                    if (Path.GetFileName(file).Contains(keyword.Replace("*", ""), StringComparison.OrdinalIgnoreCase))
+                    {
+                        var fi = new FileInfo(file);
+                        var item = new ListViewItem(fi.Name, GetIconIndex(fi.Extension));
+                        item.SubItems.AddRange(new[] { fi.Extension.ToUpper(), FormatSize(fi.Length), fi.LastWriteTime.ToString("yyyy-MM-dd HH:mm") });
+                        item.Tag = fi.FullName;
+                        results.Add(item);
+                    }
+                }
+                foreach (var sub in Directory.GetDirectories(dir)) SearchRecursive(sub, keyword, results, token);
+            }
+            catch { }
+        }
+
+        // =========================================================
+        // 4. Get Drive Info باستخدام BackgroundWorker ودواله التلاتة
+        // =========================================================
+        private void StartDriveInfoWorker()
+        {
+            if (!driveWorker.IsBusy)
+            {
+                StartOperationUI("Reading Drives (BackgroundWorker)...");
+                driveWorker.RunWorkerAsync();
+            }
+        }
+
+        private void DriveWorker_DoWork(object? sender, DoWorkEventArgs e)
+        {
+            UpdateThreadLabel($"BackgroundWorker Thread #{Environment.CurrentManagedThreadId}");
+            var drives = DriveInfo.GetDrives().Where(x => x.IsReady).ToList();
+            var sb = new StringBuilder();
+
+            for (int i = 0; i < drives.Count; i++)
+            {
+                var d = drives[i];
+                double freePct = 100.0 * d.AvailableFreeSpace / d.TotalSize;
+                sb.AppendLine($"Drive: {d.Name} ({d.VolumeLabel}) | {d.DriveFormat}");
+                sb.AppendLine($"  Total: {FormatSize(d.TotalSize)} | Free: {FormatSize(d.AvailableFreeSpace)} ({freePct:F1}% free)\n");
+                driveWorker.ReportProgress((int)(((i + 1) / (double)drives.Count) * 100));
+            }
+            e.Result = sb.ToString();
+        }
+
+        private void DriveWorker_ProgressChanged(object? sender, ProgressChangedEventArgs e)
+        {
+            pbOperation.Value = e.ProgressPercentage;
+            lblPercent.Text = $"{e.ProgressPercentage}%";
+        }
+
+        private void DriveWorker_RunWorkerCompleted(object? sender, RunWorkerCompletedEventArgs e)
+        {
+            CompleteOperationUI("Drive info ready.");
+            Log("Drive info fetched via BackgroundWorker.", Color.FromArgb(30, 90, 180));
+            if (e.Result != null) ShowTextViewerDialog("System Drive Info", e.Result.ToString()!);
+        }
+
+        // =========================================================
+        // 5. دوال مساعدة (UI Helpers & Dialogs)
+        // =========================================================
+        private void StartOperationUI(string text)
+        {
+            if (InvokeRequired) { Invoke(() => StartOperationUI(text)); return; }
+            lblCurrentTask.Text = text; pbOperation.Value = 30; lblPercent.Text = "30%";
+        }
+
+        private void SetProgress(int percent)
+        {
+            percent = Math.Clamp(percent, 0, 100);
+            if (InvokeRequired) { Invoke(() => SetProgress(percent)); return; }
+            pbOperation.Value = percent; lblPercent.Text = $"{percent}%";
+        }
+
+        private void CompleteOperationUI(string text)
+        {
+            if (InvokeRequired) { Invoke(() => CompleteOperationUI(text)); return; }
+            lblCurrentTask.Text = text; pbOperation.Value = 100; lblPercent.Text = "100%";
+            lblThreadInfo.Text = "Running in: Idle (UI Thread)";
+        }
+
+        private void UpdateThreadLabel(string text)
+        {
+            if (InvokeRequired) { Invoke(() => UpdateThreadLabel(text)); return; }
+            lblThreadInfo.Text = $"Running in: {text}";
+        }
+
+        private void Log(string msg, Color color)
+        {
+            if (InvokeRequired) { Invoke(() => Log(msg, color)); return; }
+            rtbLog.SelectionStart = rtbLog.TextLength;
+            rtbLog.SelectionColor = Color.Gray; rtbLog.AppendText($"[{DateTime.Now:HH:mm:ss}] ");
+            rtbLog.SelectionColor = color; rtbLog.AppendText(msg + Environment.NewLine);
+            rtbLog.ScrollToCaret();
+        }
+
+        private void ClearDetails()
+        {
+            lblDetailName.Text = lblDetailPath.Text = lblDetailExt.Text = lblDetailSize.Text =
+            lblDetailAttr.Text = lblDetailCreated.Text = lblDetailMod.Text = "-";
+            pictureBox1.Image = null;
+        }
+
+        private bool EnsureValidDirectory()
+        {
+            if (string.IsNullOrEmpty(currentPath) || currentPath == "This PC" || !Directory.Exists(currentPath))
+            {
+                MessageBox.Show("افتح مجلداً أولاً."); return false;
+            }
+            return true;
+        }
+
+        private string? GetTargetFile()
+        {
+            if (lvFiles.SelectedItems.Count > 0 && File.Exists(lvFiles.SelectedItems[0].Tag?.ToString()))
+                return lvFiles.SelectedItems[0].Tag?.ToString();
+            if (!EnsureValidDirectory()) return null;
+            string name = PromptInput("Target File", "اسم الملف النصي:", "output.txt");
+            return string.IsNullOrWhiteSpace(name) ? null : Path.Combine(currentPath, name);
+        }
+
+        private static string FormatSize(long bytes)
+        {
+            string[] units = { "B", "KB", "MB", "GB", "TB" };
+            double size = bytes; int i = 0;
+            while (size >= 1024 && i < units.Length - 1) { size /= 1024; i++; }
+            return $"{size:0.##} {units[i]}";
+        }
+
+        private static int GetIconIndex(string ext) => ext.ToLower() switch
+        {
+            ".jpg" or ".jpeg" or ".png" or ".gif" => 3,
+            ".mp3" or ".wav" => 4,
+            ".mp4" or ".avi" or ".mkv" => 5,
+            _ => 2
+        };
+
+        private static string PromptInput(string title, string promptText, string defaultVal, bool multiline = false)
+        {
+            using Form f = new Form { Width = 420, Height = multiline ? 260 : 165, Text = title, StartPosition = FormStartPosition.CenterParent, FormBorderStyle = FormBorderStyle.FixedDialog, MaximizeBox = false, MinimizeBox = false };
+            Label lbl = new Label { Left = 15, Top = 12, Width = 370, Text = promptText };
+            TextBox txt = new TextBox { Left = 15, Top = 38, Width = 370, Height = multiline ? 130 : 25, Multiline = multiline, Text = defaultVal };
+            Button ok = new Button { Text = "OK", Left = 225, Width = 75, Top = multiline ? 180 : 80, DialogResult = DialogResult.OK };
+            Button cancel = new Button { Text = "Cancel", Left = 310, Width = 75, Top = multiline ? 180 : 80, DialogResult = DialogResult.Cancel };
+            f.Controls.AddRange(new Control[] { lbl, txt, ok, cancel });
+            if (!multiline) f.AcceptButton = ok;
+            return f.ShowDialog() == DialogResult.OK ? txt.Text : string.Empty;
+        }
+
+        private static void ShowTextViewerDialog(string title, string content)
+        {
+            using Form f = new Form { Width = 500, Height = 380, Text = title, StartPosition = FormStartPosition.CenterParent };
+            f.Controls.Add(new RichTextBox { Dock = DockStyle.Fill, ReadOnly = true, Font = new Font("Consolas", 10f), Text = content });
+            f.ShowDialog();
+        }
+
+        private void lblBadge_Click(object? sender, EventArgs e) { }
+        private void label1_Click(object? sender, EventArgs e) { }
+        private void picLogo_Click(object? sender, EventArgs e) { }
+        private void pnlQuickAccess_Paint(object? sender, PaintEventArgs e) { }
+        private void label2_Click(object? sender, EventArgs e) { }
+        private void lvFiles_DoubleClick_1(object? sender, EventArgs e) { }
     }
 }
-
